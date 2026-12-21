@@ -1,0 +1,39 @@
+# Kubernetes/OpenShift Job: clones this repository, installs numpy/scipy and runs run_all_cpus.py on all CPUs
+# of the pod. No persistent volume: results stay on the pod's local disk; copy them out before the pod ends
+# (the pod waits up to 24 h for /tmp/work/FETCHED), e.g.
+#   oc exec <pod> -- tar cf - -C /tmp/work/repo results_R512 > results.tar && oc exec <pod> -- touch /tmp/work/FETCHED
+# Set RUN_ARGS (e.g. "--species 8") and the CPU numbers below. Starts are not pinned: wall times are not comparable.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gdi-sa-all-cpus
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      annotations:
+        io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: "true"
+    spec:
+      runtimeClassName: selinux
+      restartPolicy: Never
+      containers:
+      - name: gdi
+        image: docker.io/library/python:3.13-slim
+        command: ["bash", "-c"]
+        args:
+        - |
+          set -e
+          apt-get update -qq && apt-get install -y -qq git > /dev/null
+          mkdir -p /tmp/work && cd /tmp/work
+          git clone --depth 1 "$REPO" repo && cd repo
+          python3 -m venv /tmp/work/venv && /tmp/work/venv/bin/pip install -q --no-cache-dir -r requirements.txt
+          /tmp/work/venv/bin/python run_all_cpus.py $RUN_ARGS
+          for i in $(seq 1 1440); do [ -f /tmp/work/FETCHED ] && break; sleep 60; done
+        env:
+        - {name: REPO, value: "https://github.com/YinfuLiu/bayesian-I-optimal-GDI.git"}
+        - {name: RUN_ARGS, value: ""}
+        - {name: HOME, value: /tmp}
+        resources:
+          requests: {cpu: "16", memory: 16Gi, ephemeral-storage: 5Gi}
+          limits: {cpu: "32", memory: 32Gi, ephemeral-storage: 10Gi}
