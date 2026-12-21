@@ -43,3 +43,7 @@ Python 3.13, numpy 2.5.1, scipy 1.18.0.
 ## Author
 
 Yinfu Liu
+
+## License
+
+MIT License, see `LICENSE`.
