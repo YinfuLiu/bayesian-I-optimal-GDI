@@ -11,7 +11,7 @@ Use:  import parallel_criterion; parallel_criterion.install(n_workers)   # befor
 Wall times of starts run this way are not comparable with single-process starts.
 """
 from __future__ import annotations
-import os, sys
+import os, signal, sys
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "1")
 import multiprocessing as mp
@@ -23,9 +23,14 @@ CODE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bayesian_thetad
 def _worker(conn):
     sys.path.insert(0, CODE)
     import core
+    signal.signal(signal.SIGINT, signal.SIG_IGN)            # Ctrl+C is handled by the main process
+    conn.send("ready")
     crit, last = None, None
     while True:
-        msg = conn.recv()
+        try:
+            msg = conn.recv()
+        except (EOFError, OSError):                         # the process that runs the start is gone
+            return
         op = msg[0]
         if op == "init":
             _, X, w, th, de, s, W = msg
@@ -62,17 +67,38 @@ class _Pool:
             a, b = ctx.Pipe()
             p = ctx.Process(target=_worker, args=(b,), daemon=True)
             p.start()
+            b.close()                                       # so a dead worker gives an error here, not a hang
             self.conns.append(a)
             self.procs.append(p)
+        for c, p in zip(self.conns, self.procs):            # a worker that dies while it starts gives an error
+            while not c.poll(1):
+                if not p.is_alive():
+                    raise RuntimeError(f"a draw worker ended while starting (exit code {p.exitcode}); out of memory?")
+            c.recv()
 
     def ask(self, msgs):
         for c, m in zip(self.conns, msgs):
             c.send(m)
         return [c.recv() for c in self.conns]
 
+    def close(self):
+        for c in self.conns:
+            c.close()
+        for p in self.procs:
+            p.terminate()
+            p.join(10)
+
 
 _POOL = None
 _N = 1
+
+
+def shutdown():
+    """End the draw workers; the next ParallelLogBayesCriterion starts new ones."""
+    global _POOL
+    if _POOL is not None:
+        pool, _POOL = _POOL, None
+        pool.close()
 
 
 class ParallelLogBayesCriterion:

@@ -1,3 +1,5 @@
 __pycache__/
 *.pyc
 results*/
+venv/
+gdi_part*.log

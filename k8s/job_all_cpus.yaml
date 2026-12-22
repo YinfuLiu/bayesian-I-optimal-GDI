@@ -1,21 +1,24 @@
-# Kubernetes/OpenShift Job: clones this repository, installs numpy/scipy and runs run_all_cpus.py on all CPUs
-# of the pod. No persistent volume: results stay on the pod's local disk; copy them out before the pod ends
-# (the pod waits up to 24 h for /tmp/work/FETCHED), e.g.
-#   oc exec <pod> -- tar cf - -C /tmp/work/repo results_R512 > results.tar && oc exec <pod> -- touch /tmp/work/FETCHED
-# Set RUN_ARGS (e.g. "--species 8") and the CPU numbers below. Starts are not pinned: wall times are not comparable.
+# Kubernetes/OpenShift Indexed Job: computes the starts in remaining_tasks.txt, split over PARTS pods. See REMAINING.md.
+#
+#   kubectl apply -f k8s/job_all_cpus.yaml         (OpenShift: oc apply -f ...)
+#
+# Before you apply it:
+# - choose the number of pods: change completions, parallelism AND the value of PARTS (the three must be equal);
+# - choose the CPUs per pod: requests and limits. Keep the limit: without it the program sees the whole node;
+# - claimName: an existing volume claim that several pods can write to (access mode ReadWriteMany).
+# The code and Python packages stay on the pod's own disk; only the small result files go to the volume.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: gdi-sa-all-cpus
+  name: gdi-remaining
 spec:
-  backoffLimit: 0
-  ttlSecondsAfterFinished: 3600
+  completionMode: Indexed
+  completions: 4
+  parallelism: 4
+  backoffLimitPerIndex: 1
+  ttlSecondsAfterFinished: 86400
   template:
-    metadata:
-      annotations:
-        io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: "true"
     spec:
-      runtimeClassName: selinux
       restartPolicy: Never
       containers:
       - name: gdi
@@ -24,16 +27,22 @@ spec:
         args:
         - |
           set -e
-          apt-get update -qq && apt-get install -y -qq git > /dev/null
           mkdir -p /tmp/work && cd /tmp/work
-          git clone --depth 1 "$REPO" repo && cd repo
-          python3 -m venv /tmp/work/venv && /tmp/work/venv/bin/pip install -q --no-cache-dir -r requirements.txt
-          /tmp/work/venv/bin/python run_all_cpus.py $RUN_ARGS
-          for i in $(seq 1 1440); do [ -f /tmp/work/FETCHED ] && break; sleep 60; done
+          python3 -c "import io, tarfile, urllib.request as u; tarfile.open(fileobj=io.BytesIO(u.urlopen('$CODE_URL').read())).extractall('.', filter='data')"
+          cd bayesian-I-optimal-GDI-*
+          python3 -m venv /tmp/work/venv
+          /tmp/work/venv/bin/pip install -q --no-cache-dir -r requirements.txt
+          /tmp/work/venv/bin/python run_all_cpus.py --tasks-file remaining_tasks.txt \
+            --part $((JOB_COMPLETION_INDEX + 1)) --of "$PARTS" --draw-workers auto --results /results/results_R512
         env:
-        - {name: REPO, value: "https://github.com/YinfuLiu/bayesian-I-optimal-GDI.git"}
-        - {name: RUN_ARGS, value: ""}
+        - {name: PARTS, value: "4"}
+        - {name: CODE_URL, value: "https://github.com/YinfuLiu/bayesian-I-optimal-GDI/archive/refs/heads/main.tar.gz"}
         - {name: HOME, value: /tmp}
         resources:
-          requests: {cpu: "16", memory: 16Gi, ephemeral-storage: 5Gi}
-          limits: {cpu: "32", memory: 32Gi, ephemeral-storage: 10Gi}
+          requests: {cpu: "24", memory: 24Gi, ephemeral-storage: 3Gi}
+          limits: {cpu: "24", memory: 24Gi, ephemeral-storage: 6Gi}
+        volumeMounts:
+        - {name: results, mountPath: /results}
+      volumes:
+      - name: results
+        persistentVolumeClaim: {claimName: gdi-results}
