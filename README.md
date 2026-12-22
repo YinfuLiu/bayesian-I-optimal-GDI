@@ -40,6 +40,8 @@ Results: one JSON file per start in `results_R512/` (design, criterion value psi
 iterations, reheating cycles). Finished starts are skipped, so an interrupted run can be started again.
 Large problems take long: about 0.5-5 hours per start for s = 8 and 4-10 hours for s = 10 on one core.
 
+The starts that are not finished yet, with the commands to compute them, are listed in `REMAINING.md`.
+
 ### Several processes per start
 
 With `--draw-workers P` (P > 1) each start splits its R prior draws over P worker processes; every worker holds
