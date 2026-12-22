@@ -13,6 +13,7 @@ so the wall times written in the result files are **not** comparable between sta
 | Path | What it is |
 |---|---|
 | `run_all_cpus.py` | runs the design problems, one single-threaded start per CPU |
+| `remaining_tasks.txt` | the starts not finished yet (see `REMAINING.md`), for `--tasks-file` |
 | `parallel_criterion.py` | optional: one start's R prior draws split over several processes (same results, faster per start) |
 | `bayesian_thetadelta_SA_adaptive/` | criterion (`core.py`, `moments.py`), SA with adaptive reheating (`sa_adaptive.py`, `sa_optimize.py`), lattice benchmark (`baseline.py`), problem set-up and seeds (`run_adaptive.py`) |
 | `simulation_code/gdi_misspec_core.py` | GDI model matrix and Dirichlet moments, used by `core.py` |
@@ -35,6 +36,9 @@ A start whose first reheating cycle ends within 2 x 1000 iterations is stuck and
     python run_all_cpus.py --species 8,10 --workers 32   # some species, fixed number of processes
     python run_all_cpus.py --tasks "8,3,0,2;10,4,3,1"    # single starts s,tp,dp,k
     python run_all_cpus.py --species 10 --draw-workers 8 # each start uses 8 + 1 processes
+
+    # split the starts over N terminals (or computers): run part K of N in terminal K
+    python run_all_cpus.py --tasks-file remaining_tasks.txt --part 1 --of 3 --draw-workers auto
 
 Results: one JSON file per start in `results_R512/` (design, criterion value psi, lattice benchmark,
 iterations, reheating cycles). Finished starts are skipped, so an interrupted run can be started again.

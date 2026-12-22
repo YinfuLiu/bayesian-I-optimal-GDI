@@ -41,23 +41,35 @@ You do not need to enter them yourself.
 
     pip install -r requirements.txt
 
-**One computer, all 23 at once.** Each start uses one CPU, and the starts run side by side:
+The 23 starts are listed in `remaining_tasks.txt`, one per line. You choose into how many terminals (or
+computers) to split them. Each terminal gets its own part with `--part K --of N`. The starts are dealt out in
+turn, so the parts are about the same size; with 3 terminals the parts have 8, 8 and 7 starts.
 
-    python run_all_cpus.py --tasks "10,2,0,2;10,3,0,0;10,3,0,1;10,3,0,2;10,3,0,3;10,3,0,4;10,3,2,3;10,3,3,3;10,3,3,4;10,4,0,0;10,4,0,3;10,4,0,4;10,5,0,0;10,5,0,1;10,5,0,2;10,5,0,3;10,5,0,4;10,5,2,0;10,5,2,1;10,5,2,2;10,5,2,3;10,5,3,2;10,5,3,3"
+**Example: 3 terminals on one computer.** Open three terminals in this folder and run one line in each:
 
-With fewer than 23 CPUs, the remaining starts wait in a queue. On one core of a Linux server a start takes about 4-17 hours
-for s = 10, depending on the start.
+    python run_all_cpus.py --tasks-file remaining_tasks.txt --part 1 --of 3 --draw-workers auto
+    python run_all_cpus.py --tasks-file remaining_tasks.txt --part 2 --of 3 --draw-workers auto
+    python run_all_cpus.py --tasks-file remaining_tasks.txt --part 3 --of 3 --draw-workers auto
 
-**Several computers, one start each.** Split each start's 512 prior draws over several processes. The
-result is the same as with one process, only faster:
+For N terminals, use `--of N` and `--part 1` to `--part N`. Other choices:
 
-    python run_all_cpus.py --tasks "10,5,0,2" --draw-workers 15
+- **1 terminal:** `python run_all_cpus.py --tasks-file remaining_tasks.txt --draw-workers auto`
+- **N computers:** run part K of N on computer K. Add `--workers C`, where C is that computer's number
+  of CPUs; otherwise each computer uses only 1/N of its CPUs. Copy the result files into one folder at the
+  end.
+- **One start per terminal or computer:** use `--tasks "10,5,0,2"` instead of `--tasks-file`.
 
-This uses 16 CPUs (15 workers + 1 main process). On a Linux server with 16 dedicated cores, s = 10 starts
-took about 1-3 hours each this way.
+What the options do:
 
-The two ways give the same results. Finished starts are skipped, so an interrupted run can be started
-again with the same command.
+- On one computer, each of the N terminals uses 1/N of the CPUs. To set the number yourself, use
+  `--workers C` (C = CPUs for this terminal).
+- Each start runs as one process. When a part has fewer starts than CPUs, `--draw-workers auto` splits
+  each start's 512 prior draws over the free CPUs (`parallel_criterion.py`). This gives the same results, only
+  faster. On a Linux server with 16 dedicated cores, one s = 10 start took about 1-3 hours this way. With
+  one CPU per start it takes about 4-17 hours.
+- Finished starts are skipped. An interrupted terminal can be started again with the same line.
+- Never give the same start to two terminals at the same time. With the same `--of N` and different
+  `--part` numbers, this cannot happen.
 
 ## Output
 
