@@ -13,6 +13,7 @@ so the wall times written in the result files are **not** comparable between sta
 | Path | What it is |
 |---|---|
 | `run_all_cpus.py` | runs the design problems, one single-threaded start per CPU |
+| `parallel_criterion.py` | optional: one start's R prior draws split over several processes (same results, faster per start) |
 | `bayesian_thetadelta_SA_adaptive/` | criterion (`core.py`, `moments.py`), SA with adaptive reheating (`sa_adaptive.py`, `sa_optimize.py`), lattice benchmark (`baseline.py`), problem set-up and seeds (`run_adaptive.py`) |
 | `simulation_code/gdi_misspec_core.py` | GDI model matrix and Dirichlet moments, used by `core.py` |
 | `k8s/job_all_cpus.yaml` | example Kubernetes/OpenShift Job that clones this repository and runs it |
@@ -33,10 +34,20 @@ A start whose first reheating cycle ends within 2 x 1000 iterations is stuck and
     python run_all_cpus.py                               # all 450 starts, R = 512
     python run_all_cpus.py --species 8,10 --workers 32   # some species, fixed number of processes
     python run_all_cpus.py --tasks "8,3,0,2;10,4,3,1"    # single starts s,tp,dp,k
+    python run_all_cpus.py --species 10 --draw-workers 8 # each start uses 8 + 1 processes
 
 Results: one JSON file per start in `results_R512/` (design, criterion value psi, lattice benchmark,
 iterations, reheating cycles). Finished starts are skipped, so an interrupted run can be started again.
 Large problems take long: about 0.5-5 hours per start for s = 8 and 4-10 hours for s = 10 on one core.
+
+### Several processes per start
+
+With `--draw-workers P` (P > 1) each start splits its R prior draws over P worker processes; every worker holds
+the unmodified criterion of `core.py` for its block of draws, and the main process combines the R traces in
+the original order. The search path, criterion value and design are identical to a single-process run with
+the same seed. Each start uses P + 1 CPUs. Measured on Linux (s = 8, R = 512, 3000 iterations): 19.2 s with one
+process, 8.8 s with P = 4, 8.0 s with P = 16. Useful when fewer starts are left than CPUs; with many starts,
+one CPU per start gives more starts per hour.
 
 Python 3.13, numpy 2.5.1, scipy 1.18.0.
 
